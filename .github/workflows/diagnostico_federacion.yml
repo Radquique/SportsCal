@@ -1,0 +1,99 @@
+name: Diagnostico federacion
+on:
+  workflow_dispatch:
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - run: python -m playwright install --with-deps chromium
+      - name: Leer federacion
+        run: |
+          cat > diag.py <<'PYEOF'
+          import json, time, urllib.request
+          from playwright.sync_api import sync_playwright
+
+          UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"}
+          BASE = "https://resultadosvoleibol.isquad.es"
+          TESTS = {
+              "clasica_equipo": BASE + "/equipo.php?id=4148&id_equipo=3017&id_superficie=1&seleccion=0",
+              "nueva_inicio": BASE + "/maqueta/",
+          }
+          log = []
+
+          # 1) ¿Responde la web desde los servidores de GitHub?
+          for name, url in TESTS.items():
+              t = time.time()
+              try:
+                  r = urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=40)
+                  body = r.read()
+                  log.append(f"HTTP {name}: estado {r.status}, {len(body)} bytes, {time.time() - t:.1f}s")
+              except Exception as ex:
+                  log.append(f"HTTP {name}: ERROR {ex} tras {time.time() - t:.1f}s")
+
+          # 2) Navegador: abrir la web nueva y apuntar de dónde saca los datos
+          HASH = "#v={v}&t=17&am=0&s=1&se=0&temp=2627&cat=362&comp=1394&id=4148"
+          VISTAS = ["jornada", "clasificacion", "equipos", "calendario"]
+          responses, texts = [], {}
+          with sync_playwright() as p:
+              browser = p.chromium.launch()
+              ctx = browser.new_context(locale="es-ES", timezone_id="Europe/Madrid",
+                                        viewport={"width": 1280, "height": 2000})
+              page = ctx.new_page()
+              page.on("response", lambda r: responses.append(r))
+              try:
+                  page.goto(BASE + "/maqueta/" + HASH.format(v="jornada"), wait_until="domcontentloaded", timeout=90000)
+                  page.wait_for_timeout(15000)
+                  for v in VISTAS:
+                      try:
+                          page.evaluate("h => { location.hash = h; }", HASH.format(v=v))
+                          page.wait_for_timeout(8000)
+                          texts[v] = page.inner_text("body")[:8000]
+                      except Exception as ex:
+                          texts[v] = f"ERROR {ex}"
+                  # intentar abrir la ficha de nuestro equipo desde cualquier enlace que lo mencione
+                  try:
+                      page.get_by_text("Cerdanyola Verd", exact=False).first.click(timeout=5000)
+                      page.wait_for_timeout(8000)
+                      texts["ficha_equipo"] = "URL: " + page.url + "\n" + page.inner_text("body")[:8000]
+                  except Exception as ex:
+                      texts["ficha_equipo"] = f"No se pudo abrir la ficha: {ex}"
+              except Exception as ex:
+                  log.append(f"NAVEGADOR: ERROR {ex}")
+              # leer los datos que ha pedido la web
+              log.append("")
+              log.append("PETICIONES (estado, tipo, url):")
+              seen = set()
+              jsons = []
+              for r in responses:
+                  try:
+                      rt = r.request.resource_type
+                      if rt in ("xhr", "fetch", "document"):
+                          log.append(f"{r.status} {rt} {r.url[:220]}")
+                          ct = r.headers.get("content-type", "")
+                          if "json" in ct and r.url not in seen:
+                              seen.add(r.url)
+                              jsons.append((r.url, r.text()[:5000]))
+                  except Exception:
+                      pass
+              browser.close()
+
+          with open("diag_federacion.txt", "w", encoding="utf-8") as f:
+              f.write("\n".join(log))
+              f.write("\n\n===== DATOS JSON =====\n")
+              for url, body in jsons[:25]:
+                  f.write(f"\n--- {url}\n{body}\n")
+              f.write("\n\n===== TEXTO DE CADA VISTA =====\n")
+              for v, t in texts.items():
+                  f.write(f"\n--- {v}\n{t}\n")
+          print("\n".join(log)[:6000])
+          PYEOF
+          python diag.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: diagnostico-federacion
+          path: diag_federacion.txt
