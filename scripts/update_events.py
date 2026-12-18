@@ -456,7 +456,7 @@ def main():
     with open(EVENTS, encoding="utf-8") as f:
         old = json.load(f)
     new = {}
-    for sport, fn in (("hija", daughter), ("barca_m", lambda: barca("barca_m")),
+    for sport, fn in (("barca_m", lambda: barca("barca_m")),
                       ("barca_f", lambda: barca("barca_f"))):
         try:
             evs = fn()
@@ -467,19 +467,10 @@ def main():
                 print(f"AVISO: {sport} sin eventos; se conservan los datos anteriores")
         except Exception as ex:
             print(f"ERROR en {sport}: {ex}")
-    if "hija" not in new:
-        try:
-            with open("scripts/manual_events.json", encoding="utf-8") as f:
-                manual = [e for e in json.load(f) if e.get("sport") == "hija"]
-        except Exception:
-            manual = []
-        if manual:
-            print(f"hija: la web no responde; se usan {len(manual)} partidos del archivo manual")
-            new["hija"] = manual
     if not new:
         print("No se pudo leer ninguna fuente")
         sys.exit(1)
-    merged = merge(old, new)
+    merged = merge([e for e in old if e["sport"] != "hija"], new)
     for sport in ("barca_m", "barca_f"):
         evs = [e for e in merged if e["sport"] == sport]
         if evs:

@@ -76,7 +76,7 @@ object Repo {
             ?: ctx.assets.open("events.json").bufferedReader().readText()
         val now = OffsetDateTime.now()
         val limit = now.plusDays(WINDOW_DAYS)
-        return parse(j)
+        return (parse(j).filter { it.sport != "hija" } + Fed.load(ctx))
             .filter { it.start.plusHours(if (it.tbc) 24 else 2).isAfter(now) && it.start.isBefore(limit) }
             .sortedBy { it.start }
     }
