@@ -16,7 +16,15 @@ class NextWidget : AppWidgetProvider() {
                 val rv = RemoteViews(c.packageName, R.layout.widget)
                 intArrayOf(R.id.e1, R.id.e2, R.id.e3).forEachIndexed { i, id ->
                     val e = ev.getOrNull(i)
-                    rv.setTextViewText(id, if (e == null) "" else "${e.tag()} ${e.title}\n${e.whenText()} · ${e.tv}")
+                    if (e == null) {
+                        rv.setTextViewText(id, "")
+                        rv.setInt(id, "setBackgroundColor", 0)
+                    } else {
+                        val tv = if (e.tv.isBlank()) "" else " · ${e.tv}"
+                        rv.setTextViewText(id, "${e.title}\n${e.whenText()}$tv")
+                        rv.setInt(id, "setBackgroundColor", e.rowColor())
+                        rv.setTextColor(id, 0xFF1A1A1A.toInt())
+                    }
                 }
                 val pi = PendingIntent.getActivity(
                     c, 0, Intent(c, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE

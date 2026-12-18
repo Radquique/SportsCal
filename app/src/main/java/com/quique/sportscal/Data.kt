@@ -16,8 +16,15 @@ const val WINDOW_DAYS = 14L
 data class Ev(
     val sport: String, val title: String, val start: OffsetDateTime,
     val comp: String, val venue: String, val tv: String, val tbc: Boolean,
-    val url: String, val standing: String, val asof: String
+    val url: String, val standing: String, val asof: String, val maps: String = ""
 ) {
+    // Enlace a Google Maps: coordenadas si las hay; si no, el nombre del lugar
+    fun mapsLink(): String {
+        if (sport != "hija") return ""   // solo los partidos de la hija llevan ubicación
+        if (maps.isNotBlank()) return maps
+        if (venue.isBlank()) return ""
+        return "https://www.google.com/maps/search/?api=1&query=" + java.net.URLEncoder.encode(venue, "UTF-8")
+    }
     fun isDaughter() = sport == "hija"
     // La clasificación solo se muestra si es de hoy o de ayer; nunca una antigua
     fun standingText(): String {
@@ -28,15 +35,15 @@ data class Ev(
             if (d.isBefore(hoy.minusDays(1))) "" else standing
         } catch (e: Exception) { "" }
     }
-    fun tag() = when (sport) {
-        "barca_m" -> "⚽♂"
-        "barca_f" -> "⚽♀"
-        "voley" -> "🏐"
-        "atle" -> "🏃"
-        "tri" -> "🏊"
-        "hija" -> "⭐🏐"
-        else -> "•"
-    }
+    // Color de fondo de cada partido: rosa Barça F, azul Barça M, amarillo la hija
+    fun rowColor(): Int = android.graphics.Color.parseColor(
+        when (sport) {
+            "barca_f" -> "#F9C4DA"
+            "barca_m" -> "#BFD9FF"
+            "hija" -> "#FFE27A"
+            else -> "#00000000"
+        }
+    )
     fun whenText(): String {
         val z = start.atZoneSameInstant(ZoneId.of("Europe/Madrid"))
         val loc = Locale("es", "ES")

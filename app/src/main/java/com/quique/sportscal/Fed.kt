@@ -115,11 +115,15 @@ object Fed {
                     nv + ": " + fv.pos + "º · " + fv.pts + " pts"
                 asof = hoy.toString()
             }
+            val lat = p.optString("lat", "")
+            val lon = p.optString("lon", "")
+            val maps = if (lat.isNotBlank() && lon.isNotBlank())
+                "https://www.google.com/maps/search/?api=1&query=$lat,$lon" else ""
             out.add(
                 Ev(
                     "hija", "$nl – $nv", f.atZone(MAD).toOffsetDateTime(),
                     "3a Div. Cadet Fem · " + nombre(p.optString("grupo", "")) + " · J" + p.optInt("j"),
-                    venue, "", tbc, VISTA, standing, asof
+                    venue, "", tbc, VISTA, standing, asof, maps
                 )
             )
         }
